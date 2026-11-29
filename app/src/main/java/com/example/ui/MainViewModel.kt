@@ -234,13 +234,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val notifyMaghrib = preferences.notifyMaghribFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val notifyIsha = preferences.notifyIshaFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val azanVoice = preferences.azanVoiceFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "Makkah")
-    val customPrayerTimes = preferences.customPrayerTimesFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    private val _customPrayerTimes = MutableStateFlow<Map<PrayerName, String>>(emptyMap())
+    val customPrayerTimes: StateFlow<Map<PrayerName, String>> = _customPrayerTimes.asStateFlow()
 
     fun setCustomPrayerTime(prayerName: PrayerName, time24Hour: String?) {
         viewModelScope.launch {
             preferences.setCustomPrayerTime(prayerName, time24Hour)
-            lastScheduledAlarmSignature = null
-            syncPrayerAlarms()
         }
     }
 
@@ -297,6 +296,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var countdownTimerJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            preferences.customPrayerTimesFlow.collect { times ->
+                _customPrayerTimes.value = times
+                lastScheduledAlarmSignature = null
+                syncPrayerAlarms()
+            }
+        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // Download Quran Juz text in the background once internet is available;
             // saved ayahs remain readable from Room when the device is offline later.
