@@ -28,6 +28,7 @@ import com.example.data.model.KnowledgeArticle
 import com.example.data.model.NaatCategory
 import com.example.data.model.NaatItem
 import com.example.data.model.PrayerName
+import com.example.data.model.PrayerTimeSlot
 import com.example.data.model.Surah
 import com.example.data.model.TasbeehPreset
 import com.example.data.model.ZakatCalculationResult
@@ -233,6 +234,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val notifyMaghrib = preferences.notifyMaghribFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val notifyIsha = preferences.notifyIshaFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val azanVoice = preferences.azanVoiceFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "Makkah")
+    val customPrayerTimes = preferences.customPrayerTimesFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun setCustomPrayerTime(prayerName: PrayerName, time24Hour: String?) {
+        viewModelScope.launch {
+            preferences.setCustomPrayerTime(prayerName, time24Hour)
+            lastScheduledAlarmSignature = null
+            syncPrayerAlarms()
+        }
+    }
 
     // Daily 5-Prayer Tracker
     val todayDateString: String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -723,13 +733,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cityName.value,
             azanVoice.value,
             enabledPrayers.map { it.name }.sorted().joinToString(","),
-            schedule.prayers.joinToString("|") { "${it.name.name}:${it.timeFormatted}" }
+            schedule.prayers.joinToString("|") { slot -> "${slot.name.name}:${customPrayerTimes.value[slot.name] ?: slot.timeFormatted}" }
         ).joinToString("::")
         if (alarmSignature == lastScheduledAlarmSignature) return
 
+        val alarmSchedule = schedule.copy(
+            prayers = schedule.prayers.map { slot ->
+                val manual = customPrayerTimes.value[slot.name]
+                if (manual.isNullOrBlank()) slot else {
+                    val parsed = try { SimpleDateFormat("HH:mm", Locale.US).parse(manual) } catch (e: Exception) { null }
+                    if (parsed == null) slot else {
+                        val cal = Calendar.getInstance().apply { time = parsed }
+                        val hour = cal.get(Calendar.HOUR_OF_DAY)
+                        val minute = cal.get(Calendar.MINUTE)
+                        val display = SimpleDateFormat("hh:mm a", Locale.US).format(parsed)
+                        slot.copy(timeFormatted = display, hour = hour, minute = minute)
+                    }
+                }
+            }
+        )
         AzanAlarmScheduler.schedulePrayerAlarms(
             context = getApplication(),
-            schedule = schedule,
+            schedule = alarmSchedule,
             cityName = cityName.value,
             enabledPrayers = enabledPrayers,
             // Respect the adhan voice selected in the app settings.
