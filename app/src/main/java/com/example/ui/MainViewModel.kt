@@ -303,11 +303,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 syncPrayerAlarms()
             }
         }
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            // Download Quran Juz text in the background once internet is available;
-            // saved ayahs remain readable from Room when the device is offline later.
-            QuranRepository.cacheAllJuzForOffline(database)
-        }
+        // Load Quran content on demand. Bulk-downloading all 30 Juz during startup
+        // caused unnecessary network, database, and memory pressure on every launch.
         updatePrayerSchedule()
         startPeriodicScheduleUpdates()
         sensorManager.startListening()
@@ -803,8 +800,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         countdownTimerJob?.cancel()
         countdownTimerJob = viewModelScope.launch {
             while (true) {
+                // Prayer times and Qibla calculations do not need to run every second.
+                // Recalculate once per minute to avoid blocking navigation and causing UI stalls.
                 updatePrayerSchedule()
-                delay(1000) // update countdown every second
+                delay(60_000L)
             }
         }
     }
