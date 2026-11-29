@@ -66,7 +66,20 @@ object NaatRepository {
     }
 
 
-    val ALL_NAATS = listOf(
+
+    // Quran recitations that were present in the earlier app build.
+    private val QURAN_RECITATIONS = listOf(
+        NaatItem("quran_fatiha", "سورۃ الفاتحہ — قرآنِ پاک کی تلاوت", "Surah Al-Fatiha", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/001.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_yasin", "سورۃ یٰسین — قرآنِ پاک کی تلاوت", "Surah Ya-Sin", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/036.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_rahman", "سورۃ الرحمٰن — قرآنِ پاک کی تلاوت", "Surah Ar-Rahman", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/055.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_mulk", "سورۃ الملک — قرآنِ پاک کی تلاوت", "Surah Al-Mulk", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/067.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_ikhlas", "سورۃ الاخلاص — قرآنِ پاک کی تلاوت", "Surah Al-Ikhlas", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/112.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_falaq", "سورۃ الفلق — قرآنِ پاک کی تلاوت", "Surah Al-Falaq", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/113.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_nas", "سورۃ الناس — قرآنِ پاک کی تلاوت", "Surah An-Nas", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/114.mp3", emptyList(), "قرآنِ پاک کی تلاوت"),
+        NaatItem("quran_kawthar", "سورۃ الکوثر — قرآنِ پاک کی تلاوت", "Surah Al-Kawthar", "قرآنی تلاوت", "Quran Recitation", NaatCategory.QURAN, "—", "https://server8.mp3quran.net/afs/108.mp3", emptyList(), "قرآنِ پاک کی تلاوت")
+    )
+
+    val ALL_NAATS = QURAN_RECITATIONS + listOf(
         NaatItem(
             id = "faslon_ko_takalluf",
             titleUrdu = "فاصلوں کو تکلّف ہے ہم سے اگر",
