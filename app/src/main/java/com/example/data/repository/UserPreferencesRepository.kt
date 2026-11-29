@@ -58,6 +58,7 @@ class UserPreferencesRepository(private val context: Context) {
         val TASBEEH_SOUND = booleanPreferencesKey("tasbeeh_sound")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val AZAN_VOICE = stringPreferencesKey("azan_voice")
+        fun customPrayerTimeKey(prayer: PrayerName) = stringPreferencesKey("custom_prayer_time_${prayer.name}")
         val REWARDED_SUPPORTER_STATUS = booleanPreferencesKey("rewarded_supporter_status")
         val REWARD_POINTS = intPreferencesKey("user_reward_points")
         val UNLOCKED_QURAN_JUZ = stringSetPreferencesKey("unlocked_quran_juz")
@@ -72,6 +73,19 @@ class UserPreferencesRepository(private val context: Context) {
     val notifyMaghribFlow: Flow<Boolean> = context.dataStore.data.map { it[PreferencesKeys.alarmKey(PrayerName.MAGHRIB)] ?: true }
     val notifyIshaFlow: Flow<Boolean> = context.dataStore.data.map { it[PreferencesKeys.alarmKey(PrayerName.ISHA)] ?: true }
     val azanVoiceFlow: Flow<String> = context.dataStore.data.map { it[PreferencesKeys.AZAN_VOICE] ?: "Madinah" }
+
+    val customPrayerTimesFlow: Flow<Map<PrayerName, String>> = context.dataStore.data.map { prefs ->
+        PrayerName.values().filter { it != PrayerName.SUNRISE }.mapNotNull { prayer ->
+            prefs[PreferencesKeys.customPrayerTimeKey(prayer)]?.let { prayer to it }
+        }.toMap()
+    }
+
+    suspend fun setCustomPrayerTime(prayer: PrayerName, time24Hour: String?) {
+        context.dataStore.edit { prefs ->
+            val key = PreferencesKeys.customPrayerTimeKey(prayer)
+            if (time24Hour.isNullOrBlank()) prefs.remove(key) else prefs[key] = time24Hour
+        }
+    }
 
     suspend fun togglePrayerAlarm(prayer: PrayerName) {
         context.dataStore.edit { prefs ->

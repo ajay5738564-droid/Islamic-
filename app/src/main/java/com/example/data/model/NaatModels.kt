@@ -2,10 +2,8 @@ package com.example.data.model
 
 enum class NaatCategory(val displayNameUrdu: String, val displayNameEnglish: String) {
     ALL("تمام کلام", "All"),
-    HAMD("حمدِ باری تعالیٰ", "Hamd"),
-    NAAT("نعتِ رسولِ مقبول ﷺ", "Naat"),
-    SALAM("سلام و درود شریف", "Salam & Durood"),
-    MANQABAT("منقبت و مناجات", "Manqabat")
+    QURAN("قرآنِ پاک", "Quran"),
+
 }
 
 data class NaatItem(

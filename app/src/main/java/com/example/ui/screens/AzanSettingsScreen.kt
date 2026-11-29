@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +65,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.PrayerName
 import com.example.data.repository.AzanAudioRepository
 import com.example.ui.MainViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +84,7 @@ fun AzanSettingsScreen(
     val notifyIsha by viewModel.notifyIsha.collectAsState()
     val azanVoice by viewModel.azanVoice.collectAsState()
     val dailySchedule by viewModel.dailyPrayerSchedule.collectAsState()
+    val customPrayerTimes by viewModel.customPrayerTimes.collectAsState()
     val cityName by viewModel.cityName.collectAsState()
 
     val isAzanAudioPlaying by viewModel.isAzanAudioPlaying.collectAsState()
@@ -375,6 +381,80 @@ fun AzanSettingsScreen(
                             enabled = notifyIsha,
                             onToggle = { viewModel.togglePrayerAlarm(PrayerName.ISHA) }
                         )
+                    }
+                }
+            }
+
+            // Let users set their own prayer times; saved values are used by the alarm scheduler.
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "نماز کے اوقات خود مقرر کریں",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "ہر نماز کا وقت منتخب کریں۔ یہ وقت محفوظ ہوگا اور متعلقہ الارم اسی وقت بجے گا۔",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val prayers = listOf(
+                            Triple(PrayerName.FAJR, "فجر", notifyFajr),
+                            Triple(PrayerName.DHUHR, "ظہر", notifyDhuhr),
+                            Triple(PrayerName.ASR, "عصر", notifyAsr),
+                            Triple(PrayerName.MAGHRIB, "مغرب", notifyMaghrib),
+                            Triple(PrayerName.ISHA, "عشاء", notifyIsha)
+                        )
+                        prayers.forEach { (prayer, label, _) ->
+                            val calculated = dailySchedule?.prayers?.firstOrNull { it.name == prayer }?.timeFormatted ?: "06:00 AM"
+                            val selected = customPrayerTimes[prayer]
+                            val shownTime = selected ?: calculated
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(
+                                        text = if (selected == null) "خودکار: $shownTime" else "آپ کا منتخب کردہ وقت: $shownTime",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                OutlinedButton(onClick = {
+                                    val parsed = try {
+                                        SimpleDateFormat("HH:mm", Locale.US).parse(selected ?: "")
+                                    } catch (e: Exception) { null } ?: try {
+                                        SimpleDateFormat("hh:mm a", Locale.US).parse(calculated)
+                                    } catch (e: Exception) { null }
+                                    val cal = Calendar.getInstance()
+                                    if (parsed != null) cal.time = parsed
+                                    TimePickerDialog(
+                                        context,
+                                        { _, hour, minute ->
+                                            viewModel.setCustomPrayerTime(
+                                                prayer,
+                                                String.format(Locale.US, "%02d:%02d", hour, minute)
+                                            )
+                                        },
+                                        cal.get(Calendar.HOUR_OF_DAY),
+                                        cal.get(Calendar.MINUTE),
+                                        false
+                                    ).show()
+                                }) { Text("وقت بدلیں") }
+                                if (selected != null) {
+                                    IconButton(onClick = { viewModel.setCustomPrayerTime(prayer, null) }) {
+                                        Icon(Icons.Default.Refresh, contentDescription = "خودکار وقت بحال کریں")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

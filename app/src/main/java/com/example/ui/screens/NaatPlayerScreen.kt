@@ -143,7 +143,7 @@ fun NaatPlayerScreen(
                             .padding(start = 8.dp)
                     ) {
                         Text(
-                            text = "نعت و حمد شریف",
+                            text = "قرآنِ پاک کی تلاوت",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Serif
@@ -151,7 +151,7 @@ fun NaatPlayerScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "روح پرور کلام اور درود و سلام",
+                            text = "قرآنی تلاوت سنیں",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -174,7 +174,7 @@ fun NaatPlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("naat_search_input"),
-                    placeholder = { Text("نعت، حمد یا شاعر کا نام تلاش کریں...") },
+                    placeholder = { Text("سورۃ کا نام تلاش کریں...") },
                     leadingIcon = {
                         Icon(
                             Icons.Filled.Search,
@@ -240,31 +240,19 @@ fun NaatPlayerScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Featured Hero Banner (if in All category and no search)
-                if (selectedCategory == NaatCategory.ALL && searchQuery.isBlank()) {
-                    item {
-                        NaatFeaturedHeroCard(
-                            onPlayFeatured = {
-                                val featured = NaatRepository.ALL_NAATS.firstOrNull { it.isFeatured } ?: NaatRepository.ALL_NAATS.first()
-                                viewModel.playNaat(featured)
-                            }
-                        )
-                    }
-                }
-
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "منتخب کلام (${filteredList.size})",
+                            text = "قرآنی تلاوت (${filteredList.size})",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "بامعنی اشعار و آڈیو",
+                            text = "قرآنِ پاک کی تلاوت",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
