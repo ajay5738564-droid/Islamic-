@@ -5,12 +5,17 @@ import android.content.Context
 import android.util.Log
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsShowOptions
-import com.unity3d.services.banners.BannerView
+import com.unity3d.ads.BannerAd
+import com.unity3d.ads.BannerLoadConfiguration
+import com.unity3d.ads.BannerSize
+import com.unity3d.ads.BannerShowListener
+import com.unity3d.ads.UnityAdsError
 
 /**
  * Direct Unity Ads integration. A rewarded request waits for its ad to finish loading
@@ -26,12 +31,11 @@ object UnityAdsManager {
     private const val TEST_MODE = false
     private const val INIT_RETRY_MS = 15_000L
     private val mainHandler = Handler(Looper.getMainLooper())
-    private const val INTERSTITIAL_COOLDOWN_MS = 10 * 60 * 1000L
+    private const val INTERSTITIAL_COOLDOWN_MS = 60 * 1000L
 
     @Volatile private var initialized = false
     @Volatile private var initializationInProgress = false
     @Volatile private var lastInitializationAttemptAt = 0L
-    private val pendingBannerLoads = mutableListOf<BannerView>()
     @Volatile private var interstitialReady = false
     @Volatile private var rewardedReady = false
     @Volatile private var interstitialLoading = false
@@ -50,7 +54,6 @@ object UnityAdsManager {
         if (initialized || UnityAds.isInitialized) {
             initialized = true
             initializationInProgress = false
-            loadPendingBanners()
             preloadInterstitial()
             preloadRewarded()
             return
@@ -69,7 +72,6 @@ object UnityAdsManager {
                     initialized = true
                     initializationInProgress = false
                     Log.i(TAG, "Unity Ads initialized")
-                    loadPendingBanners()
                     preloadInterstitial()
                     preloadRewarded()
                 }
@@ -99,37 +101,47 @@ object UnityAdsManager {
 
     private val INIT_RETRY_TOKEN = Any()
 
-    @Synchronized
-    fun loadBannerWhenReady(banner: BannerView) {
-        if (initialized || UnityAds.isInitialized) {
-            initialized = true
-            try {
-                banner.load()
-                Log.i(TAG, "Banner load requested")
-            } catch (error: Exception) {
-                Log.e(TAG, "Banner load request failed", error)
-            }
-        } else {
-            if (!pendingBannerLoads.contains(banner)) pendingBannerLoads.add(banner)
-            Log.i(TAG, "Banner queued until Unity Ads initialization completes")
+    /** Load a banner through Unity's current BannerAd API. */
+    fun loadBanner(activity: Activity, onLoaded: (View) -> Unit, onFailed: (String) -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (!initialized && !UnityAds.isInitialized) {
+            initialize(activity.applicationContext)
+            mainHandler.postDelayed({
+                if (!activity.isFinishing && !activity.isDestroyed) loadBanner(activity, onLoaded, onFailed)
+            }, 1_500L)
+            return
         }
-    }
-
-    @Synchronized
-    private fun loadPendingBanners() {
-        val queued = pendingBannerLoads.filter { it.isAttachedToWindow }
-        val waiting = pendingBannerLoads.filterNot { it.isAttachedToWindow }
-        pendingBannerLoads.clear()
-        pendingBannerLoads.addAll(waiting)
-        queued.forEach { banner ->
-            try {
-                if (banner.isAttachedToWindow) {
-                    banner.load()
-                    Log.i(TAG, "Queued banner load requested")
-                }
-            } catch (error: Exception) {
-                Log.e(TAG, "Queued banner load failed", error)
+        val showListener = object : BannerShowListener {
+            override fun onBannerShown(bannerAd: BannerAd) { Log.i(TAG, "Banner shown: $BANNER_PLACEMENT") }
+            override fun onBannerClicked(bannerAd: BannerAd) { Log.i(TAG, "Banner clicked: $BANNER_PLACEMENT") }
+            override fun onBannerFailedToShow(bannerAd: BannerAd, error: UnityAdsError) {
+                Log.e(TAG, "Banner failed to show: ${error.message}")
+                onFailed(error.message ?: "Banner failed to show")
             }
+        }
+        val configuration = BannerLoadConfiguration.Builder(BANNER_PLACEMENT, BannerSize(320, 50))
+            .withListener(showListener).build()
+        try {
+            BannerAd.load(configuration) { bannerAd, error ->
+                if (bannerAd != null) {
+                    val view = bannerAd.view
+                    if (view != null) {
+                        Log.i(TAG, "Banner loaded successfully: $BANNER_PLACEMENT")
+                        onLoaded(view)
+                    } else {
+                        val message = "Unity returned a loaded BannerAd with no View"
+                        Log.e(TAG, message)
+                        onFailed(message)
+                    }
+                } else {
+                    val message = error?.message ?: "Unity banner returned no ad (possibly no fill)"
+                    Log.e(TAG, "Banner load failed ($BANNER_PLACEMENT): $message")
+                    onFailed(message)
+                }
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Banner load threw an exception", error)
+            onFailed(error.message ?: "Banner load exception")
         }
     }
 
