@@ -160,7 +160,6 @@ fun DeenovaApp(
     var showBookmarks by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
-    var exploreReturnCount by remember { mutableIntStateOf(0) }
 
     // Step-by-step Back Press Handler
     BackHandler(enabled = true) {
@@ -214,21 +213,22 @@ fun DeenovaApp(
                     selectedTab = currentTab,
                     currentLanguage = currentLanguage,
                     onTabSelected = { tab ->
-                        // Interstitials appear only occasionally at a natural Explore -> Home transition.
-                        // Show an interstitial only occasionally when returning to Home.
-                        // Never interrupt Quran or Prayer navigation.
-                        if (
-                            tab == NavigationTab.HOME &&
-                            currentTab != NavigationTab.HOME &&
+                        val changedPage = tab != currentTab
+                        viewModel.setTab(tab)
+
+                        // Show an interstitial on ordinary page-to-page navigation.
+                        // Keep Quran and Prayer flows interruption-free; a 60-second cap
+                        // prevents an ad from appearing on every rapid tap.
+                        val safeForInterstitial =
+                            changedPage &&
+                            tab != NavigationTab.QURAN &&
+                            tab != NavigationTab.PRAYER &&
                             currentTab != NavigationTab.QURAN &&
                             currentTab != NavigationTab.PRAYER
-                        ) {
-                            exploreReturnCount += 1
-                            if (exploreReturnCount % 5 == 0) {
-                                activity?.let { UnityAdsManager.showInterstitial(it) }
-                            }
+
+                        if (safeForInterstitial) {
+                            activity?.let { UnityAdsManager.showInterstitial(it) }
                         }
-                        viewModel.setTab(tab)
                     }
                 )
             }
