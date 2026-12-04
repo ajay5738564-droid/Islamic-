@@ -29,10 +29,7 @@ fun UnityBannerAd(reloadKey: Int = 0) {
         BannerView(
             activity,
             UnityAdsManager.BANNER_PLACEMENT,
-            UnityBannerSize(
-                (320 * activity.resources.displayMetrics.density).toInt(),
-                (50 * activity.resources.displayMetrics.density).toInt()
-            )
+            UnityBannerSize(320, 50)
         ).apply {
             setListener(object : BannerView.IListener {
                 override fun onBannerLoaded(bannerAdView: BannerView) {
@@ -45,6 +42,9 @@ fun UnityBannerAd(reloadKey: Int = 0) {
 
                 override fun onBannerFailedToLoad(bannerAdView: BannerView, errorInfo: BannerErrorInfo) {
                     Log.w(BANNER_TAG, "Banner failed (${bannerAdView.placementId}): ${errorInfo.errorCode} - ${errorInfo.errorMessage}")
+                    bannerAdView.postDelayed({
+                        if (bannerAdView.isAttachedToWindow) UnityAdsManager.loadBannerWhenReady(bannerAdView)
+                    }, 30_000L)
                 }
 
                 override fun onBannerClick(bannerAdView: BannerView) {
@@ -58,6 +58,7 @@ fun UnityBannerAd(reloadKey: Int = 0) {
 
     DisposableEffect(banner, lifecycleOwner) {
         val requestLoad = {
+            UnityAdsManager.initialize(activity.applicationContext)
             banner.post {
                 if (banner.isAttachedToWindow) {
                     UnityAdsManager.loadBannerWhenReady(banner)
