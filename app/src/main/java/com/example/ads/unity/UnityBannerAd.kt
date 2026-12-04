@@ -74,6 +74,7 @@ fun UnityBannerAd() {
             handler.removeCallbacksAndMessages(null)
             loadedBannerView?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)
+                (view as? com.unity3d.services.banners.BannerView)?.destroy()
             }
             loadedBannerView = null
             loading = false
