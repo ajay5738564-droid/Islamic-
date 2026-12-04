@@ -11,9 +11,8 @@ import com.unity3d.ads.UnityAdsShowOptions
 import com.unity3d.services.banners.BannerView
 
 /**
- * Direct Unity Ads integration for the Android app.
- * Production mode requests live inventory using the configured Unity Game ID and placements.
- * Ensure privacy consent and store disclosures are completed for all target regions.
+ * Direct Unity Ads integration. A rewarded request waits for its ad to finish loading
+ * instead of silently failing when the user taps before preload completes.
  */
 object UnityAdsManager {
     const val GAME_ID = "800365917"
@@ -23,25 +22,40 @@ object UnityAdsManager {
 
     private const val TAG = "UnityAdsManager"
     private const val TEST_MODE = false
+    private const val INIT_RETRY_MS = 30_000L
+    private const val INTERSTITIAL_COOLDOWN_MS = 10 * 60 * 1000L
 
     @Volatile private var initialized = false
+    @Volatile private var initializationInProgress = false
+    @Volatile private var lastInitializationAttemptAt = 0L
     private val pendingBannerLoads = mutableListOf<BannerView>()
     @Volatile private var interstitialReady = false
     @Volatile private var rewardedReady = false
     @Volatile private var interstitialLoading = false
     @Volatile private var rewardedLoading = false
     @Volatile private var lastInterstitialShownAt = 0L
-    private const val INTERSTITIAL_COOLDOWN_MS = 10 * 60 * 1000L
+
+    private data class PendingReward(
+        val activity: Activity,
+        val onRewardEarned: () -> Unit,
+        val onUnavailable: () -> Unit
+    )
+    @Volatile private var pendingReward: PendingReward? = null
 
     @Synchronized
     fun initialize(context: Context) {
         if (initialized || UnityAds.isInitialized) {
             initialized = true
+            initializationInProgress = false
             loadPendingBanners()
             preloadInterstitial()
             preloadRewarded()
             return
         }
+        val now = System.currentTimeMillis()
+        if (initializationInProgress || now - lastInitializationAttemptAt < INIT_RETRY_MS) return
+        initializationInProgress = true
+        lastInitializationAttemptAt = now
 
         UnityAds.initialize(
             context.applicationContext,
@@ -50,6 +64,7 @@ object UnityAdsManager {
             object : IUnityAdsInitializationListener {
                 override fun onInitializationComplete() {
                     initialized = true
+                    initializationInProgress = false
                     Log.i(TAG, "Unity Ads initialized")
                     loadPendingBanners()
                     preloadInterstitial()
@@ -61,7 +76,12 @@ object UnityAdsManager {
                     message: String
                 ) {
                     initialized = false
+                    initializationInProgress = false
                     Log.e(TAG, "Initialization failed: $error - $message")
+                    pendingReward?.let {
+                        pendingReward = null
+                        it.onUnavailable()
+                    }
                 }
             }
         )
@@ -71,7 +91,12 @@ object UnityAdsManager {
     fun loadBannerWhenReady(banner: BannerView) {
         if (initialized || UnityAds.isInitialized) {
             initialized = true
-            banner.load()
+            try {
+                banner.load()
+                Log.i(TAG, "Banner load requested")
+            } catch (error: Exception) {
+                Log.e(TAG, "Banner load request failed", error)
+            }
         } else {
             if (!pendingBannerLoads.contains(banner)) pendingBannerLoads.add(banner)
             Log.i(TAG, "Banner queued until Unity Ads initialization completes")
@@ -84,8 +109,10 @@ object UnityAdsManager {
         pendingBannerLoads.clear()
         queued.forEach { banner ->
             try {
-                banner.load()
-                Log.i(TAG, "Queued banner load requested")
+                if (banner.isAttachedToWindow) {
+                    banner.load()
+                    Log.i(TAG, "Queued banner load requested")
+                }
             } catch (error: Exception) {
                 Log.e(TAG, "Queued banner load failed", error)
             }
@@ -100,7 +127,7 @@ object UnityAdsManager {
             override fun onUnityAdsAdLoaded(placementId: String) {
                 interstitialLoading = false
                 interstitialReady = true
-                Log.i(TAG, "Interstitial loaded")
+                Log.i(TAG, "Interstitial loaded: $placementId")
             }
 
             override fun onUnityAdsFailedToLoad(
@@ -110,7 +137,7 @@ object UnityAdsManager {
             ) {
                 interstitialLoading = false
                 interstitialReady = false
-                Log.w(TAG, "Interstitial load failed: $error - $message")
+                Log.w(TAG, "Interstitial load failed ($placementId): $error - $message")
             }
         })
     }
@@ -127,23 +154,14 @@ object UnityAdsManager {
         interstitialReady = false
         lastInterstitialShownAt = now
         UnityAds.show(activity, INTERSTITIAL_PLACEMENT, UnityAdsShowOptions(), object : IUnityAdsShowListener {
-            override fun onUnityAdsShowFailure(
-                placementId: String,
-                error: UnityAds.UnityAdsShowError,
-                message: String
-            ) {
+            override fun onUnityAdsShowFailure(placementId: String, error: UnityAds.UnityAdsShowError, message: String) {
                 Log.w(TAG, "Interstitial show failed: $error - $message")
                 preloadInterstitial()
                 onFinished?.invoke()
             }
-
             override fun onUnityAdsShowStart(placementId: String) = Unit
             override fun onUnityAdsShowClick(placementId: String) = Unit
-
-            override fun onUnityAdsShowComplete(
-                placementId: String,
-                state: UnityAds.UnityAdsShowCompletionState
-            ) {
+            override fun onUnityAdsShowComplete(placementId: String, state: UnityAds.UnityAdsShowCompletionState) {
                 preloadInterstitial()
                 onFinished?.invoke()
             }
@@ -158,7 +176,12 @@ object UnityAdsManager {
             override fun onUnityAdsAdLoaded(placementId: String) {
                 rewardedLoading = false
                 rewardedReady = true
-                Log.i(TAG, "Rewarded ad loaded")
+                Log.i(TAG, "Rewarded ad loaded: $placementId")
+                val request = pendingReward
+                if (request != null) {
+                    pendingReward = null
+                    showLoadedRewarded(request)
+                }
             }
 
             override fun onUnityAdsFailedToLoad(
@@ -168,7 +191,11 @@ object UnityAdsManager {
             ) {
                 rewardedLoading = false
                 rewardedReady = false
-                Log.w(TAG, "Rewarded load failed: $error - $message")
+                Log.w(TAG, "Rewarded load failed ($placementId): $error - $message")
+                pendingReward?.let {
+                    pendingReward = null
+                    it.onUnavailable()
+                }
             }
         })
     }
@@ -178,13 +205,38 @@ object UnityAdsManager {
         onRewardEarned: () -> Unit,
         onUnavailable: () -> Unit = {}
     ) {
-        if (!initialized || !rewardedReady) {
-            preloadRewarded()
+        if (activity.isFinishing || activity.isDestroyed) {
             onUnavailable()
             return
         }
+        if (initialized && rewardedReady) {
+            rewardedReady = false
+            showLoadedRewarded(PendingReward(activity, onRewardEarned, onUnavailable))
+            return
+        }
 
-        rewardedReady = false
+        synchronized(this) {
+            if (pendingReward != null) {
+                onUnavailable()
+                return
+            }
+            pendingReward = PendingReward(activity, onRewardEarned, onUnavailable)
+        }
+        if (!initialized && !UnityAds.isInitialized) {
+            initialize(activity.applicationContext)
+        } else {
+            initialized = true
+            preloadRewarded()
+        }
+    }
+
+    private fun showLoadedRewarded(request: PendingReward) {
+        val activity = request.activity
+        if (activity.isFinishing || activity.isDestroyed) {
+            request.onUnavailable()
+            preloadRewarded()
+            return
+        }
         var rewardGranted = false
         UnityAds.show(activity, REWARDED_PLACEMENT, UnityAdsShowOptions(), object : IUnityAdsShowListener {
             override fun onUnityAdsShowFailure(
@@ -193,20 +245,18 @@ object UnityAdsManager {
                 message: String
             ) {
                 Log.w(TAG, "Rewarded show failed: $error - $message")
+                request.onUnavailable()
                 preloadRewarded()
-                onUnavailable()
             }
-
             override fun onUnityAdsShowStart(placementId: String) = Unit
             override fun onUnityAdsShowClick(placementId: String) = Unit
-
             override fun onUnityAdsShowComplete(
                 placementId: String,
                 state: UnityAds.UnityAdsShowCompletionState
             ) {
                 if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED && !rewardGranted) {
                     rewardGranted = true
-                    onRewardEarned()
+                    request.onRewardEarned()
                 }
                 preloadRewarded()
             }
