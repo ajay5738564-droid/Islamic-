@@ -11,11 +11,9 @@ import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsShowOptions
-import com.unity3d.ads.BannerAd
-import com.unity3d.ads.BannerLoadConfiguration
-import com.unity3d.ads.BannerSize
-import com.unity3d.ads.BannerShowListener
-import com.unity3d.ads.UnityAdsError
+import com.unity3d.services.banners.BannerErrorInfo
+import com.unity3d.services.banners.BannerView
+import com.unity3d.services.banners.UnityBannerSize
 
 /**
  * Direct Unity Ads integration. A rewarded request waits for its ad to finish loading
@@ -101,46 +99,54 @@ object UnityAdsManager {
 
     private val INIT_RETRY_TOKEN = Any()
 
-    /** Load a banner through Unity's current BannerAd API. */
+    /** Load a banner using the SDK 4.x BannerView API supported by this project. */
     fun loadBanner(activity: Activity, onLoaded: (View) -> Unit, onFailed: (String) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (!initialized && !UnityAds.isInitialized) {
             initialize(activity.applicationContext)
             mainHandler.postDelayed({
-                if (!activity.isFinishing && !activity.isDestroyed) loadBanner(activity, onLoaded, onFailed)
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    loadBanner(activity, onLoaded, onFailed)
+                }
             }, 1_500L)
             return
         }
-        val showListener = object : BannerShowListener {
-            override fun onBannerShown(bannerAd: BannerAd) { Log.i(TAG, "Banner shown: $BANNER_PLACEMENT") }
-            override fun onBannerClicked(bannerAd: BannerAd) { Log.i(TAG, "Banner clicked: $BANNER_PLACEMENT") }
-            override fun onBannerFailedToShow(bannerAd: BannerAd, error: UnityAdsError) {
-                Log.e(TAG, "Banner failed to show: ${error.message}")
-                onFailed(error.message ?: "Banner failed to show")
+
+        val banner = BannerView(
+            activity,
+            BANNER_PLACEMENT,
+            UnityBannerSize(320, 50)
+        )
+        banner.setListener(object : BannerView.IListener {
+            override fun onBannerLoaded(bannerAdView: BannerView) {
+                Log.i(TAG, "Banner loaded: ${bannerAdView.placementId}")
+                onLoaded(bannerAdView)
             }
-        }
-        val configuration = BannerLoadConfiguration.Builder(BANNER_PLACEMENT, BannerSize(320, 50))
-            .withListener(showListener).build()
+
+            override fun onBannerShown(bannerAdView: BannerView) {
+                Log.i(TAG, "Banner shown: ${bannerAdView.placementId}")
+            }
+
+            override fun onBannerFailedToLoad(
+                bannerAdView: BannerView,
+                errorInfo: BannerErrorInfo
+            ) {
+                Log.e(TAG, "Banner load failed: ${errorInfo.errorCode} - ${errorInfo.errorMessage}")
+                bannerAdView.destroy()
+                onFailed("${errorInfo.errorCode}: ${errorInfo.errorMessage}")
+            }
+
+            override fun onBannerClick(bannerAdView: BannerView) {
+                Log.i(TAG, "Banner clicked")
+            }
+
+            override fun onBannerLeftApplication(bannerView: BannerView) = Unit
+        })
         try {
-            BannerAd.load(configuration) { bannerAd, error ->
-                if (bannerAd != null) {
-                    val view = bannerAd.view
-                    if (view != null) {
-                        Log.i(TAG, "Banner loaded successfully: $BANNER_PLACEMENT")
-                        onLoaded(view)
-                    } else {
-                        val message = "Unity returned a loaded BannerAd with no View"
-                        Log.e(TAG, message)
-                        onFailed(message)
-                    }
-                } else {
-                    val message = error?.message ?: "Unity banner returned no ad (possibly no fill)"
-                    Log.e(TAG, "Banner load failed ($BANNER_PLACEMENT): $message")
-                    onFailed(message)
-                }
-            }
+            banner.load()
         } catch (error: Exception) {
             Log.e(TAG, "Banner load threw an exception", error)
+            banner.destroy()
             onFailed(error.message ?: "Banner load exception")
         }
     }
