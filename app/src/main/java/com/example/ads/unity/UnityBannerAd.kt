@@ -39,6 +39,10 @@ fun UnityBannerAd(reloadKey: Int = 0) {
                     Log.i(BANNER_TAG, "Banner loaded: ${bannerAdView.placementId}")
                 }
 
+                override fun onBannerShown(bannerAdView: BannerView) {
+                    Log.i(BANNER_TAG, "Banner shown: ${bannerAdView.placementId}")
+                }
+
                 override fun onBannerFailedToLoad(bannerAdView: BannerView, errorInfo: BannerErrorInfo) {
                     Log.w(BANNER_TAG, "Banner failed (${bannerAdView.placementId}): ${errorInfo.errorCode} - ${errorInfo.errorMessage}")
                 }
