@@ -136,15 +136,6 @@ fun ExploreMainMenu(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Naat & Hamd Player Card
-                ExploreFeatureCard(
-                    title = "نعت و حمد شریف (آڈیو و کلام)",
-                    subtitle = "مشہور نعتیں، حمدِ باری تعالیٰ، درود و سلام مع مکمل اشعار اور پلئیر",
-                    icon = Icons.Default.Headphones,
-                    testTag = "explore_item_naat_player",
-                    onClick = { viewModel.setExploreSubScreen(ExploreSubScreen.NAAT_PLAYER) }
-                )
-
                 ExploreFeatureCard(
                     title = "مسلم بچوں کے नाम (500)",
                     subtitle = "250 लड़कों और 250 लड़कियों के नाम, अर्थ और खोज",
