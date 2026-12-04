@@ -209,7 +209,7 @@ fun DeenovaApp(
         bottomBar = {
             Column {
                 // Keep the banner slot visible on every screen; Unity serves ads only when online inventory is available.
-                UnityBannerAd(reloadKey = currentTab.ordinal)
+                UnityBannerAd()
                 DeenovaBottomNavigation(
                     selectedTab = currentTab,
                     currentLanguage = currentLanguage,
