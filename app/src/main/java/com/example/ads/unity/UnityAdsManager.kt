@@ -3,6 +3,8 @@ package com.example.ads.unity
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
@@ -22,7 +24,8 @@ object UnityAdsManager {
 
     private const val TAG = "UnityAdsManager"
     private const val TEST_MODE = false
-    private const val INIT_RETRY_MS = 30_000L
+    private const val INIT_RETRY_MS = 15_000L
+    private val mainHandler = Handler(Looper.getMainLooper())
     private const val INTERSTITIAL_COOLDOWN_MS = 10 * 60 * 1000L
 
     @Volatile private var initialized = false
@@ -78,6 +81,8 @@ object UnityAdsManager {
                     initialized = false
                     initializationInProgress = false
                     Log.e(TAG, "Initialization failed: $error - $message")
+                    lastInitializationAttemptAt = 0L
+                    scheduleInitializationRetry(context.applicationContext)
                     pendingReward?.let {
                         pendingReward = null
                         it.onUnavailable()
@@ -86,6 +91,13 @@ object UnityAdsManager {
             }
         )
     }
+
+    private fun scheduleInitializationRetry(context: Context) {
+        mainHandler.removeCallbacksAndMessages(INIT_RETRY_TOKEN)
+        mainHandler.postAtTime({ initialize(context) }, INIT_RETRY_TOKEN, android.os.SystemClock.uptimeMillis() + INIT_RETRY_MS)
+    }
+
+    private val INIT_RETRY_TOKEN = Any()
 
     @Synchronized
     fun loadBannerWhenReady(banner: BannerView) {
@@ -105,8 +117,10 @@ object UnityAdsManager {
 
     @Synchronized
     private fun loadPendingBanners() {
-        val queued = pendingBannerLoads.toList()
+        val queued = pendingBannerLoads.filter { it.isAttachedToWindow }
+        val waiting = pendingBannerLoads.filterNot { it.isAttachedToWindow }
         pendingBannerLoads.clear()
+        pendingBannerLoads.addAll(waiting)
         queued.forEach { banner ->
             try {
                 if (banner.isAttachedToWindow) {
@@ -138,6 +152,7 @@ object UnityAdsManager {
                 interstitialLoading = false
                 interstitialReady = false
                 Log.w(TAG, "Interstitial load failed ($placementId): $error - $message")
+                mainHandler.postDelayed({ preloadInterstitial() }, INIT_RETRY_MS)
             }
         })
     }
@@ -192,6 +207,7 @@ object UnityAdsManager {
                 rewardedLoading = false
                 rewardedReady = false
                 Log.w(TAG, "Rewarded load failed ($placementId): $error - $message")
+                mainHandler.postDelayed({ preloadRewarded() }, INIT_RETRY_MS)
                 pendingReward?.let {
                     pendingReward = null
                     it.onUnavailable()
